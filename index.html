@@ -802,12 +802,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     if (pos.length) {
       h.push('<h2>Holdings <small>share of account · profit vs average cost</small></h2>');
       pos.forEach(function (p) {
-        var pl = +p.pnl || 0, q = +p.qty || 0, ref = p.close != null ? p.close : p.price;
-        var ma = function (v, n) {
-          if (v == null || ref == null) return '';
-          var up = ref >= v;
-          return '<span class="chip ' + (up ? 'up' : 'down') + '">' + (up ? 'Above ' : 'Below ') + n + ' day (' + fmt(v, 2) + ')</span>';
-        };
+        var pl = +p.pnl || 0, q = +p.qty || 0;
         h.push('<div class="card"><div class="row"><div style="min-width:0"><div style="font-weight:750;font-size:17px">' + esc(p.t) + '</div>',
           '<div class="mute small">' + esc(p.name) + ' · ' + (q % 1 ? fmt(q, 4).replace(/0+$/, '') : fmt(q)) + ' shares' + (p.pct != null ? ' · ' + fmt(p.pct, 1) + '% of account' : '') + '</div></div>',
           '<div style="text-align:right"><div class="num" style="font-weight:700;font-size:17px">$' + fmt(p.mv, 2) + '</div>',
@@ -815,7 +810,6 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
           '<div class="mute small" style="margin-top:8px;line-height:1.5">Last price ' + fmt(p.price, 2) + (p.close != null ? ' · session close ' + fmt(p.close, 2) : '') +
             ' · avg cost ' + fmt(p.avg, 2) + '<br><span class="' + (pl >= 0 ? 'up' : 'down') + '">' + sgn(pl, 2) + ' USD unrealized</span>' +
             (p.day != null ? ' · <span class="' + (p.day >= 0 ? 'up' : 'down') + '">' + sgn(p.day, 2) + ' today</span>' : '') + '</div>',
-          (p.ma50 != null || p.ma100 != null || p.signal ? '<div class="sumchips">' + ma(p.ma50, 50) + ma(p.ma100, 100) + (p.signal ? '<span class="chip n">' + esc(p.signal) + '</span>' : '') + '</div>' : ''),
           '</div>');
       });
     }
