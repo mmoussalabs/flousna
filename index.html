@@ -123,6 +123,7 @@ h2 small{text-transform:none;letter-spacing:0;font-weight:500;font-size:12px}
 .sumchips{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 
 .line{padding:13px 16px;position:relative}
+.hold{padding:4px 16px}.hold .row{padding:11px 0;border-top:1px solid var(--line)}.hold .row:first-child{border-top:0}.hold .n{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hold .chip{margin-top:3px}
 .line+.line:before{content:"";position:absolute;top:0;left:16px;right:16px;border-top:1px solid var(--line)}
 .line .n{font-weight:600;font-size:14.5px;display:flex;align-items:center;gap:8px}
 .line .r{font-size:12.5px;color:var(--mute);display:flex;justify-content:space-between;gap:8px}
@@ -583,7 +584,20 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
         '<div class="row"><div><div class="kv1">Account value</div><div class="v1 num">' + fmt(IB.nav) + '<span class="cur">USD</span></div><div class="mute small num">≈ ' + fmt(ibAed) + ' AED</div></div>',
         IB.day != null ? '<span class="chip ' + (IB.day >= 0 ? 'up' : 'down') + '">' + (IB.day >= 0 ? '▲ ' : '▼ ') + fmt(Math.abs(IB.day)) + ' today</span>' : '', '</div>', spark,
         '<div class="stats"><div>Cash<b>$' + fmt(IB.cash) + '</b></div><div>Investments<b>$' + fmt(IB.invested) + '</b></div>',
-        '<div>This month<b class="' + (IB.month >= 0 ? 'up' : 'down') + '">' + sgn(IB.month) + ' USD</b></div><div>Since<b>' + esc(day(IB.monthFrom)) + '</b></div></div></div>');
+        '<div>This month<b class="' + (IB.month >= 0 ? 'up' : 'down') + '">' + sgn(IB.month) + ' USD</b></div><div>Since<b>' + esc(day(IB.monthFrom)) + '</b></div>',
+        IB.pnl != null ? '<div>Total P/L<b class="' + (IB.pnl >= 0 ? 'up' : 'down') + '">' + sgn(IB.pnl, 2) + ' USD</b></div>' : '', '</div></div>');
+      var pos = (IB.positions || []).slice().sort(function (a, b) { return (b.mv || 0) - (a.mv || 0); });
+      if (pos.length) {
+        h.push('<div class="card hold">');
+        pos.forEach(function (p) {
+          var pl = +p.pnl || 0, q = +p.qty || 0;
+          h.push('<div class="row"><div style="min-width:0"><div class="n"><b>' + esc(p.t) + '</b>' + (p.name ? ' <span class="mute">' + esc(p.name) + '</span>' : '') + '</div>',
+            '<div class="mute small num">' + (q % 1 ? fmt(q, 4).replace(/0+$/, '') : fmt(q)) + (q === 1 ? ' share' : ' shares') + (p.pct != null ? ' · ' + fmt(p.pct, 1) + '% of account' : '') + '</div></div>',
+            '<div style="text-align:right"><div class="num" style="font-weight:650">$' + fmt(p.mv, 2) + '</div>',
+            '<span class="chip ' + (pl >= 0 ? 'up' : 'down') + '">' + sgn(pl, 2) + (p.pnlPct != null ? ' (' + sgn(p.pnlPct, 2) + '%)' : '') + '</span></div></div>');
+        });
+        h.push('</div>');
+      }
     }
 
     // mortgage
