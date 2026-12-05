@@ -388,16 +388,27 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     $('rvSkip').onclick = function () { go(false); };
     return bg;
   }
-  function addCash() {
-    openSheet('Add cash expense', 'For anything you paid in cash.',
-      '<label>Amount (AED)</label><input id="fAmt" type="text" inputmode="decimal" placeholder="0.00">' +
-      '<label>What for</label><input id="fDesc" type="text" placeholder="e.g. Car wash" maxlength="80">' +
-      '<label>Category</label>' + catSelect('fCat') + '<label>Date</label><input id="fDate" type="date" value="' + todayIso() + '">', 'Add expense', function () {
+  function walletOf(D) { return (D.holdings.accts || []).filter(function (a) { return String(a.last4).trim() === 'Wallet'; })[0]; }
+  function cashFixed(D) {
+    return ((D.budget && D.budget.fixed) || []).map(function (f, i) { f.i = i; return f; })
+      .filter(function (f) { return /^cash$/i.test(String(f.paidBy).trim()) && !/auto/i.test(f.how) && f.budget > 0 && !/paid/i.test(f.status); });
+  }
+  function addCash(pre) {
+    pre = pre || {};
+    var W = walletOf(state.data), fx = cashFixed(state.data);
+    var bg = openSheet('Cash spent', W ? 'Comes out of the cash wallet · ' + fmt(W.bal) + ' AED in it now' : 'For anything you paid in cash.',
+      (fx.length ? '<label>Paying one of these?</label><div class="chips" style="margin:0 0 12px;padding:0">' + fx.map(function (f) {
+        return '<button class="fchip" data-pf="' + f.i + '">' + esc(f.name) + ' · ' + fmt(f.budget) + '</button>'; }).join('') + '</div>' : '') +
+      '<label>Amount (AED)</label><input id="fAmt" type="text" inputmode="decimal" placeholder="0.00" value="' + esc(pre.amount || '') + '">' +
+      '<label>What for</label><input id="fDesc" type="text" placeholder="e.g. Vegetables from the market" maxlength="80" value="' + esc(pre.what || '') + '">' +
+      '<label>Category</label>' + catSelect('fCat', pre.cat) + '<label>Date</label><input id="fDate" type="date" value="' + todayIso() + '">', 'Save', function () {
         var a = needAmount('fAmt');
         if (!$('fDesc').value.trim()) throw new Error('Type what it was for');
         if (!$('fCat').value) throw new Error('Pick a category');
         return {flousna: 'addCash', amount: a, desc: $('fDesc').value, category: $('fCat').value, date: $('fDate').value};
       });
+    Array.prototype.forEach.call(bg.querySelectorAll('[data-pf]'), function (el) { el.onclick = function () { markPaid(state.data.budget.fixed[+el.dataset.pf]); }; });
+    return bg;
   }
   function markPaid(f) {
     openSheet('Mark as paid', esc(f.name) + ' · budget ' + fmt(f.budget) + ' AED<br>Only when the bank sent no message for it.',
@@ -420,19 +431,36 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
   };
 
   // ------------------------------------------------------------ data
+  // Siri / Shortcuts: open https://mmoussalabs.github.io/flousna/?spent=45&what=Vegetables&cat=Grocery
+  var launch = (function () {
+    var q = new URLSearchParams(location.search);
+    if (!q.has('spent')) return null;
+    var amt = String(q.get('spent') || '').replace(/[^\d.,]/g, '').replace(/,/g, '');
+    try { history.replaceState(null, '', location.pathname); } catch (e) {}
+    return {amount: amt, what: (q.get('what') || '').slice(0, 80), cat: q.get('cat') || ''};
+  })();
+  function runLaunch() {
+    if (!launch || !state.data) return;
+    var pre = launch; launch = null;
+    var names = (state.data.categoryList || []).map(function (c) { return c.name; });
+    var hit = names.filter(function (n) { return n.toLowerCase() === String(pre.cat).toLowerCase(); })[0];
+    pre.cat = hit || '';
+    addCash(pre);
+  }
   function load() {
     var s = store.get('fl-session');
     if (!s) { showLogin(); return; }
     $('login').classList.add('hidden'); $('app').classList.remove('hidden'); $('nav').classList.remove('hidden');
     if (!state.data) {
-      try { var c = JSON.parse(store.get('fl-cache') || 'null'); if (c && c.data) { state.data = c.data; state.email = c.email; state.cachedAt = c.at; render(); } } catch (e) {}
+      try { var c = JSON.parse(store.get('fl-cache') || 'null'); if (c && c.data) { state.data = c.data; state.email = c.email; state.cachedAt = c.at; render(); runLaunch(); } } catch (e) {}
     }
     busy(true);
     call({flousna: 'data', session: s}).then(function (r) {
       busy(false);
       if (r.auth === false) { store.del('fl-session'); dropCache(); state.data = null; showLogin('Please sign in again.'); return; }
       if (!r.ok) { $('updated').textContent = r.error || 'Could not load'; return; }
-      state.data = r.data; state.email = r.email; state.cachedAt = null; state.sp = null; saveCache(r.data, r.email); render();
+      state.data = r.data; state.email = r.email; state.cachedAt = null; state.sp = null; saveCache(r.data, r.email);
+      if (!document.querySelector('.sheetbg')) render(); runLaunch();
     }).catch(function () { busy(false); $('updated').innerHTML = '<span class="stale">Offline · showing the last saved data</span>'; });
   }
   $('refreshBtn').onclick = load;
@@ -456,7 +484,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     Array.prototype.forEach.call(document.querySelectorAll('nav button'), function (b) { b.classList.toggle('on', b.dataset.tab === state.tab); });
     $('view').innerHTML = state.tab === 'budget' ? budgetView(D) : state.tab === 'spend' ? spendView(D) : state.tab === 'review' ? reviewView(D) : homeView(D);
     var fab = document.querySelector('.fab'); if (fab) fab.remove();
-    if (state.tab === 'spend') { fab = document.createElement('button'); fab.className = 'fab'; fab.innerHTML = I.plus; fab.setAttribute('aria-label', 'Add cash expense'); fab.onclick = addCash; document.body.appendChild(fab); }
+    if (state.tab === 'spend') { fab = document.createElement('button'); fab.className = 'fab'; fab.innerHTML = I.plus; fab.setAttribute('aria-label', 'Cash spent'); fab.onclick = addCash; document.body.appendChild(fab); }
     var on = function (sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), function (el) { el.onclick = function () { fn(el); }; }); };
     on('[data-sp]', function (el) { editCategory(state.view.sp[+el.dataset.sp]); });
     on('[data-fx]', function (el) { markPaid(state.data.budget.fixed[+el.dataset.fx]); });
@@ -468,6 +496,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     on('[data-mo]', function (el) { changeMonth(+el.dataset.mo); });
     on('[data-who]', function (el) { state.who = el.dataset.who; if (!state.who) state.card = ''; render(); });
     on('[data-card]', function (el) { state.card = el.dataset.card; render(); });
+    if ($('cashSpentBtn')) $('cashSpentBtn').onclick = function () { addCash(); };
     if ($('spq')) $('spq').oninput = function () { state.q = $('spq').value; $('splist').innerHTML = spendList(curSpend()); bindList(); };
   }
   function bindList() {
@@ -499,6 +528,15 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
       h.push('<div class="alert ' + (days != null && days <= 5 ? 'badc' : '') + '">' + I.alert + '<div>' + fmt(c.stillDue, 2) + ' AED due on ' + esc(c.id) +
         (due ? ' by ' + esc(day(c.due)) + (days != null ? ' · ' + (days <= 0 ? 'today' : days + ' days left') : '') : '') + '</div></div>');
     });
+
+    // cash wallet
+    var W = walletOf(D);
+    if (W) {
+      state.view.ac.push(W);
+      h.push('<div class="card" style="margin-top:12px;display:flex;align-items:center;gap:12px"><div class="ic o tap" data-ac="' + (state.view.ac.length - 1) + '" style="width:42px;height:42px;border-radius:13px;display:flex;align-items:center;justify-content:center;flex:none">' + I.cash + '</div>',
+        '<div style="flex:1" class="tap" data-ac="' + (state.view.ac.length - 1) + '"><div class="kv1">Cash wallet</div><div class="v1 num" style="font-size:22px">' + fmt(W.bal) + '<span class="cur">AED</span></div></div>',
+        '<button class="btn" id="cashSpentBtn" style="width:auto;padding:11px 16px;font-size:15px">Cash spent</button></div>');
+    }
 
     // assets & debts
     h.push('<h2>What we own</h2><div class="rows">',
@@ -584,7 +622,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     // accounts
     h.push('<h2>Bank accounts <small>tap to update</small></h2><div class="rows">');
     if (!H.accts.length) h.push('<div class="empty">No accounts yet.</div>');
-    H.accts.slice().sort(function (x, y) { var o = ['AED', 'USD', 'EGP']; return o.indexOf(x.cur) - o.indexOf(y.cur) || y.aed - x.aed; }).forEach(function (a) {
+    H.accts.filter(function (a) { return String(a.last4).trim() !== 'Wallet'; }).sort(function (x, y) { var o = ['AED', 'USD', 'EGP']; return o.indexOf(x.cur) - o.indexOf(y.cur) || y.aed - x.aed; }).forEach(function (a) {
       state.view.ac.push(a);
       var isCash = !/\d/.test(a.last4);
       h.push('<div class="ri tap" data-ac="' + (state.view.ac.length - 1) + '"><div class="ic ' + (isCash ? 'o' : 'n') + '">' + (isCash ? I.safe : I.bank) + '</div>',
@@ -707,7 +745,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     h.push('<div class="chips"><button class="fchip' + (state.cat ? '' : ' on') + '" data-cat="">All</button>');
     cats.forEach(function (c) { h.push('<button class="fchip' + (state.cat === c.name ? ' on' : '') + '" data-cat="' + esc(c.name) + '">' + esc(c.name) + ' · ' + fmt(c.spent) + '</button>'); });
     h.push('</div><div id="splist">' + spendList(S) + '</div>');
-    h.push('<div class="hint">Tap a payment to change its category. Tap + to add a cash expense.</div>');
+    h.push('<div class="hint">Tap a payment to change its category. Tap + when you spend cash.</div>');
     return h.join('');
   }
   function spendList(S) {
