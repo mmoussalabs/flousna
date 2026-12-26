@@ -254,7 +254,12 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
   var money = function (n, cur, dp) { return '<span class="num">' + fmt(n, dp) + '</span><span class="cur">' + (cur || 'AED') + '</span>'; };
   var d = function (x) { return x ? new Date(x) : null; };
   var day = function (x) { x = d(x); return x ? x.toLocaleDateString('en-GB', {day: 'numeric', month: 'short'}) : ''; };
-  var monthName = function (x) { x = d(x); return x ? x.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'}) : ''; };
+  var monthName = function (x) {
+    x = d(x); if (!x) return '';
+    if (x.getDate() === 1) return x.toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+    var end = new Date(x.getFullYear(), x.getMonth() + 1, x.getDate() - 1);
+    return day(x) + ' to ' + day(end);
+  };
   var chip = function (s) {
     if (!s) return '';
     var k = /over|not yet/i.test(s) ? (/over/i.test(s) ? 'down' : 'warnc') : /watch|behind/i.test(s) ? 'warnc' : /on track|paid|met|done/i.test(s) ? 'up' : 'n';
@@ -701,7 +706,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     fixed.sort(function (a, b) { return (/paid/i.test(a.status) ? 1 : 0) - (/paid/i.test(b.status) ? 1 : 0) || b.budget - a.budget; }).forEach(function (f) {
       var isPaid = /paid/i.test(f.status), can = !/auto/i.test(f.how);
       h.push('<div class="ri' + (can ? ' tap" data-fx="' + f.i : '') + '"><div class="check ' + (isPaid ? 'on' : '') + '">' + (isPaid ? I.check : '') + '</div>',
-        '<div class="m"><div class="t">' + esc(f.name) + '</div><div class="s">' + esc(f.paidBy) + ' · ' + esc(/auto/i.test(f.how) ? 'counted on the 1st' : f.how) + '</div></div>',
+        '<div class="m"><div class="t">' + esc(f.name) + '</div><div class="s">' + esc(f.paidBy) + ' · ' + esc(/auto/i.test(f.how) ? 'counted on salary day' : f.how) + '</div></div>',
         '<div class="a"><span class="num">' + fmt(isPaid ? f.paid : f.budget) + '</span>' + (isPaid ? '' : '<div class="s warnc">Not yet</div>') + '</div></div>');
     });
     h.push('</div><div class="hint">Tap one the bank never told us about to mark it paid.</div>');
@@ -726,7 +731,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
   function monthKey(x) { x = d(x); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0'); }
   function changeMonth(delta) {
     var D = state.data, base = d(curSpend().month || new Date()), cur = d(D.budget && D.budget.month || new Date());
-    var m = new Date(base.getFullYear(), base.getMonth() + delta, 1);
+    var m = new Date(base.getFullYear(), base.getMonth() + delta, base.getDate());
     if (m > cur) return;
     state.cat = null;
     if (monthKey(m) === monthKey(cur)) { state.sp = null; render(); return; }
@@ -755,7 +760,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     });
     if (cats.length > 7) h.push('<div class="mute small" style="cursor:default">+' + (cats.length - 7) + ' more below</div>');
     h.push('</div></div></div>');
-    if (!isCur) h.push('<div class="hint" style="margin:-2px 6px 10px">Past months show card and bank payments. The fixed cash items counted on the 1st are not listed here.</div>');
+    if (!isCur) h.push('<div class="hint" style="margin:-2px 6px 10px">Past months show card and bank payments. The fixed cash items counted on salary day are not listed here.</div>');
 
     h.push('<input id="spq" class="search" type="search" placeholder="Search shop or note" value="' + esc(state.q) + '" autocomplete="off">');
     var whos = {}, cards = {};
