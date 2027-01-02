@@ -362,10 +362,18 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     t = t.split(/\s+\d{3,}|\s+(DUBAI|ABU DHABI|SHARJAH|AJMAN|AL AIN|ONLINE|NEW YORK)\b|,|\s+\+\d|\s+(AE|US|GB|NL|IE|LU|ARE)$/)[0];
     return t.split(/\s+/).slice(0, 3).join(' ').trim().slice(0, 30);
   }
+  // quick buttons: whose personal spending (counts against their pocket money instead of the usual line)
+  function pocketChips(cur) {
+    var names = (state.data.categoryList || []).map(function (c) { return c.name; });
+    var P = pocketRows(state.data).filter(function (f) { return names.indexOf(f.match) >= 0; });
+    if (!P.length) return '';
+    return '<label>Personal spending of</label><div class="chips" style="margin:0 0 12px;padding:0">' + P.map(function (f) {
+      return '<button type="button" class="fchip' + (f.match === cur ? ' on' : '') + '" data-pp="' + esc(f.match) + '">' + esc(f.who) + '</button>'; }).join('') + '</div>';
+  }
   function editCategory(r) {
     var key = shopKey(r.desc);
     var bg = openSheet('Change category', esc(r.desc) + '<br>' + fmt(r.aed, 2) + ' AED · ' + esc(day(r.date)) + ' · ' + esc(r.paidWith),
-      '<label>Category</label>' + catSelect('fCat', r.cat) +
+      pocketChips(r.cat) + '<label>Category</label>' + catSelect('fCat', r.cat) +
       (key.length >= 3 ? '<label class="chk"><input type="checkbox" id="fAlways"> Always use this for this shop</label>' +
         '<div id="fKeyWrap" class="hidden"><label>Shop name contains</label><input id="fKey" type="text" maxlength="40" value="' + esc(key) + '">' +
         '<div class="hint" style="margin:-6px 4px 12px">Past and future payments with this text move to the new category.</div></div>' : ''),
@@ -379,6 +387,11 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
         return body;
       });
     if ($('fAlways')) $('fAlways').onchange = function () { $('fKeyWrap').classList.toggle('hidden', !$('fAlways').checked); };
+    Array.prototype.forEach.call(bg.querySelectorAll('[data-pp]'), function (el) { el.onclick = function () {
+      $('fCat').value = el.dataset.pp;
+      Array.prototype.forEach.call(bg.querySelectorAll('[data-pp]'), function (b) { b.classList.toggle('on', b === el); });
+    }; });
+    $('fCat').addEventListener('change', function () { Array.prototype.forEach.call(bg.querySelectorAll('[data-pp]'), function (b) { b.classList.toggle('on', b.dataset.pp === $('fCat').value); }); });
     return bg;
   }
   function reviewMsg(m) {
@@ -511,6 +524,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     on('[data-fx]', function (el) { markPaid(state.data.budget.fixed[+el.dataset.fx]); });
     on('[data-ac]', function (el) { setBalance(state.view.ac[+el.dataset.ac]); });
     on('[data-cat]', function (el) { state.cat = el.dataset.cat || null; render(); });
+    on('[data-pk]', function (el) { state.sp = null; state.q = ''; state.who = ''; state.card = ''; state.cat = el.dataset.pk; state.tab = 'spend'; store.set('fl-tab', state.tab); render(); window.scrollTo(0, 0); });
     on('[data-go]', function (el) { state.tab = el.dataset.go; store.set('fl-tab', state.tab); render(); window.scrollTo(0, 0); });
     on('[data-rv]', function (el) { reviewMsg(state.view.rv[+el.dataset.rv]); });
     on('[data-od]', function (el) { editCategory(state.view.od[+el.dataset.od]); });
@@ -683,6 +697,13 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
         '<div class="r"><span class="num">' + fmt(spent) + ' / ' + fmt(c.cap) + '</span><span class="num">' + (left >= 0 ? '<span class="up">' + fmt(left) + ' left</span>' : '<span class="down">' + fmt(-left) + ' over</span>') + '</span></div></div>';
     }).join('');
   }
+  // Pocket money rows on the Budget tab: "How it's tracked" = Tagged in Flousna, "Match text" = the person's category
+  function isPocket(f) { return /tagged/i.test(f.how) && !!f.match; }
+  function pocketRows(D) {
+    return ((D.budget && D.budget.fixed) || []).filter(isPocket).map(function (f) {
+      f.who = String(f.name).replace(/\s*pocket money\s*/i, '') || f.name; return f;
+    });
+  }
   function budgetView(D) {
     var B = D.budget, h = [];
     if (!B) return '<div class="empty">No Budget tab yet.</div>';
@@ -711,7 +732,20 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     });
     h.push('</div>');
 
-    var fixed = B.fixed.map(function (f, i) { f.i = i; return f; }).filter(function (f) { return f.budget || f.paid; });
+    var pocket = pocketRows(D);
+    if (pocket.length) {
+      h.push('<h2>Pocket money <small>personal spending</small></h2><div class="rows" style="padding:0">');
+      pocket.forEach(function (f) {
+        var st = f.paid > f.budget ? 'Over' : 'On track', left = f.budget - f.paid, w = f.budget ? Math.min(100, f.paid / f.budget * 100) : 0;
+        h.push('<div class="line tap" data-pk="' + esc(f.match) + '"><div class="row"><span class="n">' + esc(f.who) + '</span>' +
+          '<span class="chip ' + (st === 'Over' ? 'down' : 'up') + '">' + (st === 'Over' ? 'Over' : 'Within') + '</span></div>',
+          '<div class="bar"><i class="' + fillFor(st) + '" style="width:' + w.toFixed(1) + '%"></i></div>',
+          '<div class="r"><span class="num">' + fmt(f.paid) + ' / ' + fmt(f.budget) + '</span><span class="num">' + (left >= 0 ? '<span class="up">' + fmt(left) + ' left</span>' : '<span class="down">' + fmt(-left) + ' over</span>') + '</span></div></div>');
+      });
+      h.push('</div><div class="hint">On Spending, tap a purchase and pick whose personal spending it is. Tap a name here to see their purchases.</div>');
+    }
+
+    var fixed = B.fixed.map(function (f, i) { f.i = i; return f; }).filter(function (f) { return (f.budget || f.paid) && !isPocket(f); });
     var paidN = fixed.filter(function (f) { return /paid/i.test(f.status); }).length;
     h.push('<h2>Fixed payments <small>' + paidN + ' of ' + fixed.length + ' paid</small></h2><div class="rows">');
     fixed.sort(function (a, b) { return (/paid/i.test(a.status) ? 1 : 0) - (/paid/i.test(b.status) ? 1 : 0) || b.budget - a.budget; }).forEach(function (f) {
