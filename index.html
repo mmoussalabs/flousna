@@ -724,11 +724,15 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
       var w = function (s) { return /over/i.test(s) ? 0 : /watch/i.test(s) ? 1 : /no target/i.test(s) ? 3 : 2; };
       return w(a.status) - w(b.status) || b.target - a.target;
     }).forEach(function (l) {
+      // paid ahead: money sent in an earlier month for this one (Adam). Shown in the bar, not added to this month's total.
+      var ahead = /^pocket money$/i.test(String(l.name).trim()) ? B.fixed.filter(function (f) { return f.line === l.name && /ahead/i.test(f.status); })
+        .reduce(function (s, f) { return s + (+f.budget || 0); }, 0) : 0;
+      if (ahead) l = {name: l.name, type: l.type, target: l.target, spent: l.spent + ahead, left: l.left - ahead, status: l.spent + ahead > l.target ? 'Over' : l.status};
       var q = /quarter/i.test(l.type), tgt = q ? l.target * 3 : l.target, used = q ? tgt - l.left : l.spent;
       var w = tgt ? Math.min(100, used / tgt * 100) : (used ? 100 : 0);
       h.push('<div class="line"><div class="row"><span class="n">' + esc(l.name) + (q ? ' <span class="chip n">3 months</span>' : '') + '</span>' + chip(l.status) + '</div>',
         '<div class="bar"><i class="' + fillFor(l.status) + '" style="width:' + w.toFixed(1) + '%"></i>' + (/variable/i.test(l.type) && tgt ? '<b style="left:' + (B.pace * 100).toFixed(1) + '%"></b>' : '') + '</div>',
-        '<div class="r"><span class="num">' + fmt(q ? used : l.spent) + (tgt ? ' / ' + fmt(tgt) : ' spent') + '</span><span class="num">' + (!tgt ? 'no target set' : l.left >= 0 ? '<span class="up">' + fmt(l.left) + ' left</span>' : '<span class="down">' + fmt(-l.left) + ' over</span>') + '</span></div></div>');
+        '<div class="r"><span class="num">' + fmt(q ? used : l.spent) + (tgt ? ' / ' + fmt(tgt) : ' spent') + (ahead ? ' <span class="mute">· ' + fmt(ahead) + ' paid ahead</span>' : '') + '</span><span class="num">' + (!tgt ? 'no target set' : l.left >= 0 ? '<span class="up">' + fmt(l.left) + ' left</span>' : '<span class="down">' + fmt(-l.left) + ' over</span>') + '</span></div></div>');
       if (/house grocery/i.test(l.name)) h.push(capLines(D, B.pace));
     });
     h.push('</div>');
