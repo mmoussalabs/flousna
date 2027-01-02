@@ -365,7 +365,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
   // quick buttons: whose personal spending (counts against their pocket money instead of the usual line)
   function pocketChips(cur) {
     var names = (state.data.categoryList || []).map(function (c) { return c.name; });
-    var P = pocketRows(state.data).filter(function (f) { return names.indexOf(f.match) >= 0; });
+    var P = pocketRows(state.data, true).filter(function (f) { return names.indexOf(f.match) >= 0; });
     if (!P.length) return '';
     return '<label>Personal spending of</label><div class="chips" style="margin:0 0 12px;padding:0">' + P.map(function (f) {
       return '<button type="button" class="fchip' + (f.match === cur ? ' on' : '') + '" data-pp="' + esc(f.match) + '">' + esc(f.who) + '</button>'; }).join('') + '</div>';
@@ -699,9 +699,10 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
   }
   // Pocket money rows on the Budget tab: "How it's tracked" = Tagged in Flousna, "Match text" = the person's category
   function isPocket(f) { return /tagged/i.test(f.how) && !!f.match; }
-  function pocketRows(D) {
-    return ((D.budget && D.budget.fixed) || []).filter(isPocket).map(function (f) {
-      f.who = String(f.name).replace(/\s*pocket money\s*/i, '') || f.name; return f;
+  function inPocket(f) { return isPocket(f) || /^pocket money$/i.test(String(f.line).trim()); }
+  function pocketRows(D, taggedOnly) {
+    return ((D.budget && D.budget.fixed) || []).filter(taggedOnly ? isPocket : inPocket).filter(function (f) { return f.budget || f.paid; }).map(function (f) {
+      f.who = String(f.name).replace(/\s*pocket money\s*/i, ' ').trim() || f.name; return f;
     });
   }
   function budgetView(D) {
@@ -735,7 +736,16 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     var pocket = pocketRows(D);
     if (pocket.length) {
       h.push('<h2>Pocket money <small>personal spending</small></h2><div class="rows" style="padding:0">');
-      pocket.forEach(function (f) {
+      pocket.sort(function (a, b) { return (isPocket(a) ? 1 : 0) - (isPocket(b) ? 1 : 0); }).forEach(function (f) {
+        if (!isPocket(f)) {   // paid in cash (Adam): show whether it's paid, not a spending bar
+          var done = /paid/i.test(f.status), ahead = /ahead/i.test(f.status);
+          h.push('<div class="line"><div class="row"><span class="n">' + esc(f.who) + '</span>' +
+            '<span class="chip ' + (done ? 'up' : 'warnc') + '">' + esc(f.status || 'Not yet') + '</span></div>',
+            '<div class="bar"><i class="' + (done ? 'f-good' : 'f-mute') + '" style="width:' + (done ? 100 : 0) + '%"></i></div>',
+            '<div class="r"><span class="num">' + fmt(f.budget) + ' · ' + esc(f.paidBy) + '</span><span class="num mute">' +
+            (ahead ? 'sent ahead, not counted this month' : done ? 'paid' : 'counted on salary day') + '</span></div></div>');
+          return;
+        }
         var st = f.paid > f.budget ? 'Over' : 'On track', left = f.budget - f.paid, w = f.budget ? Math.min(100, f.paid / f.budget * 100) : 0;
         h.push('<div class="line tap" data-pk="' + esc(f.match) + '"><div class="row"><span class="n">' + esc(f.who) + '</span>' +
           '<span class="chip ' + (st === 'Over' ? 'down' : 'up') + '">' + (st === 'Over' ? 'Over' : 'Within') + '</span></div>',
@@ -745,7 +755,7 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
       h.push('</div><div class="hint">On Spending, tap a purchase and pick whose personal spending it is. Tap a name here to see their purchases.</div>');
     }
 
-    var fixed = B.fixed.map(function (f, i) { f.i = i; return f; }).filter(function (f) { return (f.budget || f.paid) && !isPocket(f); });
+    var fixed = B.fixed.map(function (f, i) { f.i = i; return f; }).filter(function (f) { return (f.budget || f.paid) && !inPocket(f); });
     var paidN = fixed.filter(function (f) { return /paid/i.test(f.status); }).length;
     h.push('<h2>Fixed payments <small>' + paidN + ' of ' + fixed.length + ' paid</small></h2><div class="rows">');
     fixed.sort(function (a, b) { return (/paid/i.test(a.status) ? 1 : 0) - (/paid/i.test(b.status) ? 1 : 0) || b.budget - a.budget; }).forEach(function (f) {
