@@ -725,8 +725,8 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
       return w(a.status) - w(b.status) || b.target - a.target;
     }).forEach(function (l) {
       // paid ahead: money sent in an earlier month for this one (Adam). Shown in the bar, not added to this month's total.
-      var ahead = /^pocket money$/i.test(String(l.name).trim()) ? B.fixed.filter(function (f) { return f.line === l.name && /ahead/i.test(f.status); })
-        .reduce(function (s, f) { return s + (+f.budget || 0); }, 0) : 0;
+      var ahead = B.fixed.filter(function (f) { return f.line === l.name && /ahead/i.test(f.status); })
+        .reduce(function (s, f) { return s + (+f.budget || 0); }, 0);
       if (ahead) l = {name: l.name, type: l.type, target: l.target, spent: l.spent + ahead, left: l.left - ahead, status: l.spent + ahead > l.target ? 'Over' : l.status};
       var q = /quarter/i.test(l.type), tgt = q ? l.target * 3 : l.target, used = q ? tgt - l.left : l.spent;
       var w = tgt ? Math.min(100, used / tgt * 100) : (used ? 100 : 0);
@@ -765,8 +765,8 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     fixed.sort(function (a, b) { return (/paid/i.test(a.status) ? 1 : 0) - (/paid/i.test(b.status) ? 1 : 0) || b.budget - a.budget; }).forEach(function (f) {
       var isPaid = /paid/i.test(f.status), can = !/auto/i.test(f.how);
       h.push('<div class="ri' + (can ? ' tap" data-fx="' + f.i : '') + '"><div class="check ' + (isPaid ? 'on' : '') + '">' + (isPaid ? I.check : '') + '</div>',
-        '<div class="m"><div class="t">' + esc(f.name) + '</div><div class="s">' + esc(f.paidBy) + ' · ' + esc(/auto/i.test(f.how) ? 'counted on salary day' : f.how) + '</div></div>',
-        '<div class="a"><span class="num">' + fmt(isPaid ? f.paid : f.budget) + '</span>' + (isPaid ? '' : '<div class="s warnc">Not yet</div>') + '</div></div>');
+        '<div class="m"><div class="t">' + esc(f.name) + '</div><div class="s">' + esc(f.paidBy) + ' · ' + esc(/ahead/i.test(f.status) ? 'paid ahead' : /auto/i.test(f.how) ? 'counted on salary day' : f.how) + '</div></div>',
+        '<div class="a"><span class="num">' + fmt(isPaid && !/ahead/i.test(f.status) ? f.paid : f.budget) + '</span>' + (isPaid ? '' : '<div class="s warnc">Not yet</div>') + '</div></div>');
     });
     h.push('</div><div class="hint">Tap one the bank never told us about to mark it paid.</div>');
     return h.join('');
