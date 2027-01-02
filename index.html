@@ -420,10 +420,21 @@ nav .badge{position:absolute;top:3px;left:calc(50% + 6px);min-width:17px;height:
     Array.prototype.forEach.call(bg.querySelectorAll('[data-pf]'), function (el) { el.onclick = function () { markPaid(state.data.budget.fixed[+el.dataset.pf]); }; });
     return bg;
   }
-  function markPaid(f) {
-    openSheet('Mark as paid', esc(f.name) + ' · budget ' + fmt(f.budget) + ' AED<br>Only when the bank sent no message for it.',
-      '<label>Amount paid (AED)</label><input id="fAmt" type="text" inputmode="decimal" value="' + (f.budget || '') + '">' +
-      '<label>Date</label><input id="fDate" type="date" value="' + todayIso() + '">', 'Mark paid', function () {
+  function markPaid(f, extra) {
+    var isPaid = /paid/i.test(f.status);
+    if (isPaid && !extra) {
+      // already paid: show what was actually paid, and make adding more a separate, deliberate step
+      var bg = openSheet('Paid', esc(f.name) + ' · budget ' + fmt(f.budget) + ' AED',
+        '<div class="ri" style="padding:6px 0 14px"><div class="m"><div class="t">Amount paid</div><div class="s">' + esc(f.paidBy) + ' · ' + esc(f.how) + '</div></div>' +
+        '<div class="a"><span class="num">' + fmt(f.paid) + ' AED</span></div></div>' +
+        '<button class="btn ghost" id="fMore">Add another payment</button>', null);
+      $('fMore').onclick = function () { markPaid(f, true); };
+      return bg;
+    }
+    openSheet(extra ? 'Add another payment' : 'Mark as paid', esc(f.name) + ' · budget ' + fmt(f.budget) + ' AED' +
+      (extra ? '<br>Already paid ' + fmt(f.paid) + ' AED. This adds on top of it.' : '<br>Only when the bank sent no message for it.'),
+      '<label>' + (extra ? 'Extra amount paid (AED)' : 'Amount paid (AED)') + '</label><input id="fAmt" type="text" inputmode="decimal" placeholder="0.00" value="' + (extra ? '' : (f.budget || '')) + '">' +
+      '<label>Date</label><input id="fDate" type="date" value="' + todayIso() + '">', extra ? 'Add payment' : 'Mark paid', function () {
         return {flousna: 'markPaid', name: f.name, amount: needAmount('fAmt'), date: $('fDate').value};
       });
   }
